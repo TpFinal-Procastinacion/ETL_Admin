@@ -10,8 +10,8 @@ el próximo request recalcule contra los datos frescos de PostgreSQL.
 Este script se corre por cron (ej: 1 vez por noche), igual que el
 Data Transformer descripto en arquitectura.md / plan-de-trabajo.txt.
 """
-import time
-from typing import Any, Iterable
+import logging
+from typing import Any, Iterable, Callable, Optional
 
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -19,6 +19,9 @@ from firebase_admin import credentials, firestore
 from app.config import settings
 from app.db.postgres import get_pool
 from app.cache.analytics_cache import invalidate_pattern
+from app.etl import transformers as T
+
+logger = logging.getLogger("etl.pipeline")
 
 
 def _init_firebase():
@@ -28,18 +31,41 @@ def _init_firebase():
     return firestore.client()
 
 
+def _transform_stream(
+    raw_docs: Iterable[tuple[str, dict[str, Any]]],
+    transform_fn: Callable[[str, dict[str, Any]], Optional[dict]],
+) -> tuple[list[dict], int]:
+    """
+    Aplica la etapa de Transform (app/etl/transformers.py) sobre un stream de
+    documentos crudos (doc_id, data). Nunca propaga excepciones: un documento
+    inválido o que rompe la validación se descarta y se cuenta como "skipped",
+    sin abortar el resto de la corrida del ETL.
+    """
+    clean: list[dict] = []
+    skipped = 0
+    for doc_id, data in raw_docs:
+        try:
+            result = transform_fn(doc_id, data)
+        except Exception:  # noqa: BLE001 - un doc corrupto no debe tirar el ETL
+            logger.exception("ETL transform: error inesperado en doc_id=%s", doc_id)
+            result = None
+        if result is None:
+            skipped += 1
+        else:
+            clean.append(result)
+    return clean, skipped
+
+
 def upsert_users(conn, users: Iterable[dict[str, Any]]) -> int:
     sql = """
         INSERT INTO dim_users
-            (user_id, display_name, email, gender, age, country, device,
+            (user_id, gender, age, country, device,
              registered_at, first_login_at, last_login_at)
         VALUES
-            (%(user_id)s, %(display_name)s, %(email)s, %(gender)s, %(age)s,
+            (%(user_id)s, %(gender)s, %(age)s,
              %(country)s, %(device)s, %(registered_at)s, %(first_login_at)s,
              %(last_login_at)s)
         ON CONFLICT (user_id) DO UPDATE SET
-            display_name   = EXCLUDED.display_name,
-            email          = EXCLUDED.email,
             gender         = EXCLUDED.gender,
             age            = EXCLUDED.age,
             country        = EXCLUDED.country,
@@ -148,110 +174,95 @@ def upsert_user_groups(conn, rows: Iterable[dict[str, Any]]) -> int:
 
 def run_etl():
     """
-    NOTA: la lectura concreta de colecciones de Firestore (`/users`, `/usage`,
-    `/challenges`, `/tasks`, `/groups`) depende del contrato final acordado
-    entre el Área B (API) y el Área C (Admin) — ver constitution.md Sección 2.
-    Este esqueleto deja los "extract_*" como puntos de extensión.
+    Corre el pipeline completo Extract -> Transform -> Load para las 6
+    colecciones de Firestore que alimentan tablaGeneralAdmin
+    (dim_users, fact_user_activity, fact_app_usage, fact_challenges,
+    fact_tasks, fact_user_groups).
+
+    Cada bloque sigue el mismo patrón:
+      1. extract_*  -> lee documentos crudos de Firestore (doc_id, data).
+      2. transformers.transform_*  -> valida/tipa/filtra campos necesarios;
+         descarta silenciosamente (con log) los documentos inválidos.
+      3. upsert_*   -> hace UPSERT idempotente en PostgreSQL.
+
+    Al finalizar, invalida la cache de Redis (`admin:analytics:*`) para que
+    el próximo request a la API recalcule contra los datos frescos.
     """
     db = _init_firebase()
     pool = get_pool()
 
+    stats: dict[str, dict[str, int]] = {}
+
     with pool.connection() as conn:
-        users = extract_users(db)
-        n_users = upsert_users(conn, users)
+        users, skipped = _transform_stream(extract_users(db), T.transform_user)
+        stats["users"] = {"loaded": upsert_users(conn, users), "skipped": skipped}
 
-        activity = extract_activity(db)
-        n_activity = upsert_activity(conn, activity)
+        activity, skipped = _transform_stream(extract_activity(db), T.transform_activity)
+        stats["activity"] = {"loaded": upsert_activity(conn, activity), "skipped": skipped}
 
-        usage = extract_app_usage(db)
-        n_usage = upsert_app_usage(conn, usage)
+        usage, skipped = _transform_stream(extract_app_usage(db), T.transform_app_usage)
+        stats["app_usage"] = {"loaded": upsert_app_usage(conn, usage), "skipped": skipped}
 
-        challenges = extract_challenges(db)
-        n_challenges = upsert_challenges(conn, challenges)
+        challenges, skipped = _transform_stream(extract_challenges(db), T.transform_challenge)
+        stats["challenges"] = {"loaded": upsert_challenges(conn, challenges), "skipped": skipped}
 
-        tasks = extract_tasks(db)
-        n_tasks = upsert_tasks(conn, tasks)
+        tasks, skipped = _transform_stream(extract_tasks(db), T.transform_task)
+        stats["tasks"] = {"loaded": upsert_tasks(conn, tasks), "skipped": skipped}
 
-        groups = extract_user_groups(db)
-        n_groups = upsert_user_groups(conn, groups)
+        groups, skipped = _transform_stream(extract_user_groups(db), T.transform_user_group)
+        stats["user_groups"] = {"loaded": upsert_user_groups(conn, groups), "skipped": skipped}
 
-    invalidate_pattern("admin:analytics:*")
+    # La invalidación de cache es "best-effort": si Redis todavía no está
+    # levantado (ej. durante pruebas iniciales de la conexión a Firebase),
+    # no debe hacer fallar una corrida de ETL que sí cargó bien Postgres.
+    try:
+        invalidate_pattern("admin:analytics:*")
+    except Exception:  # noqa: BLE001
+        logger.warning("No se pudo invalidar cache Redis (¿está levantado?); "
+                        "los datos en PostgreSQL SÍ se cargaron correctamente.")
 
-    return {
-        "users": n_users, "activity": n_activity, "app_usage": n_usage,
-        "challenges": n_challenges, "tasks": n_tasks, "user_groups": n_groups,
-    }
+    total_skipped = sum(s["skipped"] for s in stats.values())
+    if total_skipped:
+        logger.warning("ETL finalizado con %d documento(s) descartado(s) en total", total_skipped)
+
+    return stats
 
 
-# ---- Puntos de extensión: extraer datos desde Firestore ----
-def extract_users(db) -> Iterable[dict]:
+# ---- Extract: solo lee documentos crudos de Firestore, sin transformar ----
+# El mapeo camelCase(Firestore) -> snake_case(Postgres), validación de tipos
+# y filtrado de campos necesarios vive en app/etl/transformers.py.
+
+def extract_users(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("users").stream():
-        d = doc.to_dict()
-        yield {
-            "user_id": doc.id,
-            "display_name": d.get("displayName"),
-            "email": d.get("email"),
-            "gender": d.get("gender"),
-            "age": d.get("age"),
-            "country": d.get("country"),
-            "device": d.get("device"),
-            "registered_at": d.get("registeredAt"),
-            "first_login_at": d.get("firstLoginAt"),
-            "last_login_at": d.get("lastLoginAt"),
-        }
+        yield doc.id, doc.to_dict()
 
 
-def extract_activity(db) -> Iterable[dict]:
+def extract_activity(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("user_activity").stream():
-        d = doc.to_dict()
-        yield {"user_id": d.get("userId"), "activity_date": d.get("activityDate")}
+        yield doc.id, doc.to_dict()
 
 
-def extract_app_usage(db) -> Iterable[dict]:
+def extract_app_usage(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("app_usage").stream():
-        d = doc.to_dict()
-        yield {
-            "user_id": d.get("userId"), "usage_date": d.get("usageDate"),
-            "package_name": d.get("packageName"), "app_label": d.get("appLabel"),
-            "minutes_used": d.get("minutesUsed"), "over_limit": d.get("overLimit", False),
-            "limit_min": d.get("limitMin"), "recorded_at": d.get("recordedAt", int(time.time() * 1000)),
-        }
+        yield doc.id, doc.to_dict()
 
 
-def extract_challenges(db) -> Iterable[dict]:
+def extract_challenges(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("challenges_progress").stream():
-        d = doc.to_dict()
-        yield {
-            "user_id": d.get("userId"), "group_id": d.get("groupId"),
-            "challenge_id": d.get("challengeId"), "title": d.get("title"),
-            "start_date": d.get("startDate"), "end_date": d.get("endDate"),
-            "status": d.get("status"), "points_reward": d.get("pointsReward"),
-            "points_earned": d.get("pointsEarned"), "completed_at": d.get("completedAt"),
-            "recorded_at": d.get("recordedAt", int(time.time() * 1000)),
-        }
+        yield doc.id, doc.to_dict()
 
 
-def extract_tasks(db) -> Iterable[dict]:
+def extract_tasks(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("tasks_sync").stream():
-        d = doc.to_dict()
-        yield {
-            "user_id": d.get("userId"), "task_id": d.get("taskId"),
-            "title": d.get("title"), "status": d.get("status"),
-            "created_at": d.get("createdAt"), "completed_at": d.get("completedAt"),
-            "recorded_at": d.get("recordedAt", int(time.time() * 1000)),
-        }
+        yield doc.id, doc.to_dict()
 
 
-def extract_user_groups(db) -> Iterable[dict]:
+def extract_user_groups(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("group_memberships").stream():
-        d = doc.to_dict()
-        yield {
-            "user_id": d.get("userId"), "group_id": d.get("groupId"),
-            "group_name": d.get("groupName"), "joined_at": d.get("joinedAt"),
-            "left_at": d.get("leftAt"), "is_active": d.get("isActive", True),
-        }
+        yield doc.id, doc.to_dict()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     result = run_etl()
     print(f"ETL finalizado: {result}")
