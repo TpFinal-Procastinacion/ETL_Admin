@@ -1,0 +1,16 @@
+# Secrets / credenciales - NUNCA commitear
+.env
+Analitycs/service/firebase-service-account.json
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Docker volumes locales
+Analitycs/**/pgdata/
