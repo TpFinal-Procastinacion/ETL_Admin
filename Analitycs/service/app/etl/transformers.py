@@ -30,6 +30,25 @@ def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _to_epoch_ms(value: Any) -> Optional[int]:
+    """
+    Convierte un valor de fecha de Firestore a epoch milliseconds (int).
+
+    Firestore devuelve los campos de tipo Timestamp como objetos
+    `DatetimeWithNanoseconds` (subclase de `datetime.datetime`), no como int.
+    Esta función acepta también un int ya en epoch ms (idempotente) o None.
+    """
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    # datetime / DatetimeWithNanoseconds tienen .timestamp()
+    ts = getattr(value, "timestamp", None)
+    if callable(ts):
+        return int(value.timestamp() * 1000)
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Modelos de validación (uno por tabla destino). Solo declaran los campos que
 # realmente existen en tablaGeneralAdmin.sql -> lo que no está acá, no se carga.
@@ -123,14 +142,25 @@ def transform_user(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
         "gender": d.get("gender"),
         "age": d.get("age"),
         "country": d.get("country"),
-        "device": d.get("device"),
-        "registered_at": d.get("registeredAt"),
-        "first_login_at": d.get("firstLoginAt"),
-        "last_login_at": d.get("lastLoginAt"),
+        # "device" en dim_users representa el modelo de hardware (ver
+        # comentario en tablaGeneralAdmin.sql: ej. "Samsung Galaxy A54"),
+        # no la plataforma (Android/iOS). La app cliente guarda esto en dos
+        # campos separados (platform, model); se prioriza "model" y se cae
+        # a "platform" si falta, para no perder el dato en app 100% Android.
+        "device": d.get("model") or d.get("platform"),
+        "registered_at": _to_epoch_ms(d.get("createdAt")),
+        "first_login_at": _to_epoch_ms(d.get("firstLoginAt")),
+        "last_login_at": _to_epoch_ms(d.get("lastSync")),
     }, doc_id, "user")
 
 
 def transform_activity(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
+    """
+    Firestore real: users/{userId}/activity/{YYYY-MM-DD} -> { active: true }.
+    El extractor (etl_firestore_to_postgres.extract_activity) arma "d" con
+    userId (del padre) y activityDate (del ID del propio documento) antes
+    de llegar acá.
+    """
     return _safe_validate(ActivityRecord, {
         "user_id": d.get("userId"),
         "activity_date": d.get("activityDate"),
@@ -151,19 +181,20 @@ def transform_app_usage(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
 
 
 def transform_challenge(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
-    return _safe_validate(ChallengeRecord, {
-        "user_id": d.get("userId"),
-        "challenge_id": d.get("challengeId"),
-        "group_id": d.get("groupId"),
-        "title": d.get("title"),
-        "start_date": d.get("startDate"),
-        "end_date": d.get("endDate"),
-        "status": d.get("status"),
-        "points_reward": d.get("pointsReward"),
-        "points_earned": d.get("pointsEarned"),
-        "completed_at": d.get("completedAt"),
-        "recorded_at": d.get("recordedAt") or _now_ms(),
-    }, doc_id, "challenge")
+    """
+    PENDIENTE: groups/{id}/challenges/{id} en Firestore hoy es solo la
+    DEFINICIÓN del desafío a nivel de grupo (dailyLimitMin, startDate,
+    endDate, status, strictMode) — no incluye userId ni progreso individual
+    (points_earned, completed_at). fact_challenges necesita ese progreso
+    por usuario, así que se descarta explícitamente hasta que el equipo
+    cliente defina/implemente cómo se registra el progreso por usuario.
+    """
+    logger.info(
+        "ETL transform: challenge doc_id=%s descartado (sin progreso "
+        "por usuario en Firestore todavía; ver nota en transform_challenge)",
+        doc_id,
+    )
+    return None
 
 
 def transform_task(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
@@ -172,9 +203,9 @@ def transform_task(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
         "task_id": d.get("taskId"),
         "title": d.get("title"),
         "status": d.get("status"),
-        "created_at": d.get("createdAt"),
-        "completed_at": d.get("completedAt"),
-        "recorded_at": d.get("recordedAt") or _now_ms(),
+        "created_at": _to_epoch_ms(d.get("createdAt")),
+        "completed_at": _to_epoch_ms(d.get("completedAt")),
+        "recorded_at": _now_ms(),
     }, doc_id, "task")
 
 
@@ -183,7 +214,7 @@ def transform_user_group(doc_id: str, d: dict[str, Any]) -> Optional[dict]:
         "user_id": d.get("userId"),
         "group_id": d.get("groupId"),
         "group_name": d.get("groupName"),
-        "joined_at": d.get("joinedAt"),
-        "left_at": d.get("leftAt"),
+        "joined_at": _to_epoch_ms(d.get("joinedAt")),
+        "left_at": _to_epoch_ms(d.get("leftAt")),
         "is_active": d.get("isActive", True),
     }, doc_id, "user_group")

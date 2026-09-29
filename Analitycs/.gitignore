@@ -1,6 +1,6 @@
 # Secrets / credenciales - NUNCA commitear
 .env
-Analitycs/service/firebase-service-account.json
+service/firebase-service-account.json
 *.pem
 *.key
 

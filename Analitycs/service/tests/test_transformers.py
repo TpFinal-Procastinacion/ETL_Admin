@@ -17,22 +17,32 @@ from app.etl import transformers as T
 # ---------------------------------------------------------------------------
 
 def test_transform_user_valido():
+    # Esquema real de Firestore (confirmado 2026-09-29): gender/age/country
+    # son campos directos; el modelo de hardware viene en "model" (con
+    # fallback a "platform"); las fechas llegan como epoch ms (createdAt =
+    # registro, lastSync = último login). No existe "firstLoginAt" todavía.
     raw = {
         "gender": "Mujer", "age": 25, "country": "Argentina",
-        "device": "Samsung Galaxy A54", "registeredAt": 1_700_000_000_000,
-        "firstLoginAt": 1_700_000_100_000, "lastLoginAt": 1_700_100_000_000,
+        "platform": "Android", "model": "Samsung Galaxy A54",
+        "createdAt": 1_700_000_000_000, "lastSync": 1_700_100_000_000,
         "displayName": "Ana", "email": "ana@test.com",  # deben ser ignorados
     }
     result = T.transform_user("user_1", raw)
     assert result == {
         "user_id": "user_1", "gender": "Mujer", "age": 25,
         "country": "Argentina", "device": "Samsung Galaxy A54",
-        "registered_at": 1_700_000_000_000, "first_login_at": 1_700_000_100_000,
+        "registered_at": 1_700_000_000_000, "first_login_at": None,
         "last_login_at": 1_700_100_000_000,
     }
     # display_name / email NO deben aparecer en el resultado (no se persisten)
     assert "display_name" not in result
     assert "email" not in result
+
+
+def test_transform_user_device_cae_a_platform_si_falta_model():
+    raw = {"platform": "Android"}
+    result = T.transform_user("user_1b", raw)
+    assert result["device"] == "Android"
 
 
 def test_transform_user_campos_opcionales_ausentes():
@@ -104,19 +114,17 @@ def test_transform_app_usage_minutos_ausentes_default_cero():
 # transform_challenge
 # ---------------------------------------------------------------------------
 
-def test_transform_challenge_valido():
+def test_transform_challenge_se_descarta_sin_progreso_por_usuario():
+    # PENDIENTE (ver nota en transformers.py): groups/{id}/challenges/{id}
+    # en Firestore hoy solo define el desafío a nivel de GRUPO (sin userId
+    # ni points_earned/completed_at por usuario), así que transform_challenge
+    # siempre descarta hasta que se implemente el progreso individual.
     raw = {
-        "userId": "u1", "challengeId": "c1", "groupId": "g1", "title": "Reto semanal",
-        "startDate": "2026-09-01", "endDate": "2026-09-07", "status": "completed",
-        "pointsReward": 100, "pointsEarned": 100, "completedAt": 1_700_000_000_000,
+        "groupId": "g1", "challengeId": "c1", "dailyLimitMin": 30,
+        "startDate": "2026-09-01", "endDate": "2026-09-07", "status": "demo",
+        "strictMode": False,
     }
-    result = T.transform_challenge("doc1", raw)
-    assert result["challenge_id"] == "c1"
-    assert result["status"] == "completed"
-
-
-def test_transform_challenge_sin_challenge_id_se_descarta():
-    assert T.transform_challenge("doc1", {"userId": "u1"}) is None
+    assert T.transform_challenge("doc1", raw) is None
 
 
 # ---------------------------------------------------------------------------

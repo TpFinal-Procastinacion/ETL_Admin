@@ -231,6 +231,31 @@ def run_etl():
 # ---- Extract: solo lee documentos crudos de Firestore, sin transformar ----
 # El mapeo camelCase(Firestore) -> snake_case(Postgres), validación de tipos
 # y filtrado de campos necesarios vive en app/etl/transformers.py.
+#
+# NOTA DE ESQUEMA REAL (actualizado 2026-09-29): no existen colecciones
+# top-level "user_activity", "app_usage", "tasks_sync" ni "group_memberships".
+# Toda la data vive anidada bajo "users" y "groups":
+#   - users/{userId}                         (gender, age, country, platform,
+#                                              model, createdAt, lastSync, ...)
+#       - users/{id}/activity/{YYYY-MM-DD}     -> {active: true}
+#       - users/{id}/appUsage/{docId}          -> {usageDate, packageName,
+#                                                   appLabel, minutesUsed,
+#                                                   overLimit, limitMin}
+#       - users/{id}/tasks/{taskId}            -> {title, status, createdAt,
+#                                                   completedAt}
+#   - groups/{groupId}                        (name, createdBy, inviteCode, ...)
+#       - groups/{id}/challenges/{challengeId}  (definición a nivel GRUPO,
+#         sin userId ni progreso individual -> NO alcanza para fact_challenges,
+#         que requiere progreso POR USUARIO. Pendiente de definir con el
+#         equipo cliente cómo se va a registrar el progreso individual.)
+#       - groups/{id}/joinRequests/{requestId}
+#       - groups/{id}/members/{userId}          (joinedAt, rank, groupId)
+#
+# extract_challenges sigue devolviendo los documentos crudos de la
+# subcolección de grupo tal cual, PERO transform_challenge los descarta (ver
+# transformers.py) hasta que exista progreso por usuario, para no cargar
+# datos incompletos/incorrectos a fact_challenges.
+
 
 def extract_users(db) -> Iterable[tuple[str, dict]]:
     for doc in db.collection("users").stream():
@@ -238,28 +263,83 @@ def extract_users(db) -> Iterable[tuple[str, dict]]:
 
 
 def extract_activity(db) -> Iterable[tuple[str, dict]]:
-    for doc in db.collection("user_activity").stream():
-        yield doc.id, doc.to_dict()
+    """
+    Lee la subcolección users/{userId}/activity/{YYYY-MM-DD} -> {active: true}.
+
+    El ID del documento ES la fecha (YYYY-MM-DD); el contenido del doc no
+    importa para el ETL (con que exista alcanza para marcar "activo ese día"),
+    pero igual se arma un dict con userId/activityDate para que
+    transform_activity() los lea con el mismo patrón que el resto de tablas.
+    """
+    for user_doc in db.collection("users").stream():
+        user_id = user_doc.id
+        for act_doc in user_doc.reference.collection("activity").stream():
+            yield act_doc.id, {"userId": user_id, "activityDate": act_doc.id}
 
 
 def extract_app_usage(db) -> Iterable[tuple[str, dict]]:
-    for doc in db.collection("app_usage").stream():
-        yield doc.id, doc.to_dict()
+    """
+    Lee la subcolección users/{userId}/appUsage/{docId} -> {usageDate,
+    packageName, appLabel, minutesUsed, overLimit, limitMin}. El userId sale
+    del padre (no viene como campo dentro del doc), así que se agrega acá.
+    """
+    for user_doc in db.collection("users").stream():
+        user_id = user_doc.id
+        for usage_doc in user_doc.reference.collection("appUsage").stream():
+            data = usage_doc.to_dict()
+            data.setdefault("userId", user_id)
+            yield usage_doc.id, data
 
 
 def extract_challenges(db) -> Iterable[tuple[str, dict]]:
-    for doc in db.collection("challenges_progress").stream():
-        yield doc.id, doc.to_dict()
+    """
+    Lee la subcolección groups/{groupId}/challenges/{challengeId}.
+
+    OJO: estos documentos son la DEFINICIÓN del desafío a nivel de grupo
+    (dailyLimitMin, startDate, endDate, status, strictMode), no el progreso
+    de un usuario individual. transform_challenge() los descarta hoy porque
+    fact_challenges necesita user_id + points_earned/completed_at por
+    usuario, dato que todavía no existe en Firestore.
+    """
+    for group_doc in db.collection("groups").stream():
+        group_id = group_doc.id
+        for ch_doc in group_doc.reference.collection("challenges").stream():
+            data = ch_doc.to_dict()
+            data.setdefault("groupId", group_id)
+            data["challengeId"] = ch_doc.id
+            yield ch_doc.id, data
 
 
 def extract_tasks(db) -> Iterable[tuple[str, dict]]:
-    for doc in db.collection("tasks_sync").stream():
-        yield doc.id, doc.to_dict()
+    """
+    Lee la subcolección users/{userId}/tasks/{taskId} -> {title, status,
+    createdAt, completedAt}. userId sale del padre, taskId del ID del doc.
+    """
+    for user_doc in db.collection("users").stream():
+        user_id = user_doc.id
+        for task_doc in user_doc.reference.collection("tasks").stream():
+            data = task_doc.to_dict()
+            data.setdefault("userId", user_id)
+            data.setdefault("taskId", task_doc.id)
+            yield task_doc.id, data
 
 
 def extract_user_groups(db) -> Iterable[tuple[str, dict]]:
-    for doc in db.collection("group_memberships").stream():
-        yield doc.id, doc.to_dict()
+    """
+    Lee la subcolección groups/{groupId}/members/{userId}, que sí existe
+    en el esquema real de Firestore, y le agrega el nombre del grupo
+    (leído del doc padre) para poblar fact_user_groups.group_name.
+    """
+    for group_doc in db.collection("groups").stream():
+        group_id = group_doc.id
+        group_data = group_doc.to_dict()
+        group_name = group_data.get("name")
+        for m_doc in group_doc.reference.collection("members").stream():
+            data = m_doc.to_dict()
+            data.setdefault("groupId", group_id)
+            data.setdefault("groupName", group_name)
+            data["userId"] = m_doc.id
+            yield m_doc.id, data
 
 
 if __name__ == "__main__":

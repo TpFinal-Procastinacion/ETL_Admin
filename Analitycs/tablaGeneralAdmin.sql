@@ -13,8 +13,12 @@
 --   silenciosamente.
 -- ============================================================================
 
-CREATE DATABASE anti_procrastinacion;
--- \c anti_procrastinacion
+-- NOTA: no se ejecuta "CREATE DATABASE anti_procrastinacion;" aquí porque
+-- el contenedor de Postgres ya crea esa base automáticamente vía la
+-- variable de entorno POSTGRES_DB (ver docker-compose.yml), y este script
+-- se ejecuta ya conectado a ella como parte de docker-entrypoint-initdb.d.
+-- Si corrés este script manualmente contra un Postgres que no la tenga,
+-- creála antes con: CREATE DATABASE anti_procrastinacion; \c anti_procrastinacion
 
 -- ============================================================================
 -- 1. dim_users — Perfil demográfico y de registro del usuario
