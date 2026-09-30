@@ -30,7 +30,7 @@ administrador para el Panel Admin (React), sin tocar Firestore ni el esquema de 
 
 ### Session 2026-09-07
 
-- Q: ¿Cómo se van a almacenar y gestionar las cuentas de administrador que usan el Panel Admin? (FR-020) → A: Un único administrador con credenciales fijas guardadas en variables de entorno (usuario y hash de contraseña).
+- Q: ¿Cómo se van a almacenar y gestionar las cuentas de administrador que usan el Panel Admin? (FR-020) → A: **[Reemplazado, ver sesión 2026-09-30]** Un único administrador con credenciales fijas guardadas en variables de entorno (usuario y hash de contraseña).
 - Q: ¿Cuánto tiempo debe durar la sesión/token de administrador antes de expirar automáticamente? → A: La sesión expira a las 00:00 (medianoche) del día en curso, sin importar la hora de login; el admin debe volver a autenticarse cada día.
 - Q: ¿Cuál es la zona horaria de referencia para definir la medianoche (expiración de sesión) y para agrupar los filtros de período (diario/semanal/mensual)? → A: **[Reemplazado, ver entrada siguiente]** Se decidió inicialmente Argentina/UTC-3 fija, pero esta decisión fue revisada en una pregunta posterior de la misma sesión.
 - Q: Al filtrar el reporte de usuarios por país (FR-015), dado que `dim_users` no tiene columna de región, ¿cómo se soporta el filtro por región? → A: No se soporta filtro por región; el endpoint solo admite filtro por país puntual (o sin filtro, para ver todos los países).
@@ -43,6 +43,12 @@ administrador para el Panel Admin (React), sin tocar Firestore ni el esquema de 
 - Q: El código ya implementado (`analytics_router.py`) no valida rangos de edad inválidos en `/screen-time/age-range` (ejecuta la consulta tal cual) y responde 200 con `{"error": ...}` en el cuerpo cuando falta `period_key` en `/users/active`, en vez de 422, contradiciendo FR-019 y el edge case de validación de rango de edad. ¿Cuál prevalece? → A: Prevalece la especificación (422 con mensaje descriptivo ante filtros inválidos); el código ya implementado queda marcado como una discrepancia conocida a corregir durante `/plan`/`/implement` (agregar validación explícita de `min_age <= max_age`, valores no negativos, y `period_key` requerido/válido, respondiendo 422 en vez de 200), no se revierte la spec.
 - Q: La spec nunca especifica los valores exactos de `fact_tasks.status`; el código asume implícitamente que "no completada" equivale al valor literal `pending`, en vez de "cualquier valor distinto de `completed`". ¿Cómo se documenta/resuelve? → A: Se documenta explícitamente en Supuestos que "no completadas" se define como `status != 'completed'` (más flexible/robusto que asumir un valor fijo `pending`); el filtro "no completadas" del endpoint de tareas debe usar esta definición, no un valor hardcodeado, y el código (`analytics_router.py`, mapeo `not-completed -> pending`) queda marcado como discrepancia conocida a corregir durante `/plan`/`/implement`.
 - Q: El código ya implementado devuelve los 5 reportes de gráfico (top 5 apps, dispositivos, género, país, antigüedad de registro) como listas de objetos por ítem (formato "tabla cruda"), en vez de arrays paralelos `labels`/`values`, contradiciendo FR-016. ¿Cuál prevalece? → A: Prevalece la especificación (formato `labels`/`values`); los 5 endpoints ya implementados quedan marcados como discrepancia conocida a corregir durante `/plan`/`/implement` para transformar su respuesta al formato `{"labels": [...], "values": [...]}` (con arrays paralelos adicionales para datos como `percentage` cuando aplique), no se revierte la spec.
+
+### Session 2026-09-30 (durante `/speckit-plan`)
+
+- Q: FR-020 (contraseña de admin hasheada en variables de entorno) contradice el Principio V de la constitución ("el equipo nunca maneja, ve, ni almacena contraseñas: es responsabilidad exclusiva de Firebase Authentication"). ¿Cómo se resuelve? → A: Se reemplaza el login propio por **Firebase Authentication**. El Panel Admin inicia sesión con el SDK de Firebase y envía el ID token como `Authorization: Bearer`; el servicio lo verifica con Firebase Admin SDK en un único punto centralizado y exige el custom claim `admin: true`. El servicio no expone endpoint de login ni almacena contraseñas. Se actualizan FR-001, FR-002 y FR-020.
+- Q: ¿Los usuarios activos "semanal" y "mensual" (FR-004) son por semana/mes calendario o ventana móvil? → A: Ventana móvil calculada en la zona horaria del cliente: diario = hoy; semanal = últimos 7 días incluyendo hoy; mensual = últimos 30 días incluyendo hoy; total = sin acotar.
+- Q: ¿Sobre qué usuarios se calculan los promedios "por usuario" (FR-006, FR-009, FR-013)? → A: Sobre **todos** los usuarios de `dim_users`; los usuarios sin registros cuentan como 0.
 
 ## Escenarios de Usuario y Pruebas *(obligatorio)*
 
@@ -190,22 +196,25 @@ usuario" (filtrado por `status = 'completed'`) sea explícitamente distinto del 
 
 ### Requisitos Funcionales
 
-- **FR-001**: El sistema DEBE proveer un endpoint de login para administradores que reciba usuario
-  y contraseña y devuelva una credencial de sesión (token) reutilizable en el resto de los
-  endpoints de reportes.
+- **FR-001**: El administrador DEBE autenticarse mediante Firebase Authentication desde el Panel
+  Admin; el servicio de reportes NO expone endpoint de login ni recibe contraseñas. La credencial
+  de sesión es el ID token de Firebase, enviado en cada solicitud como `Authorization: Bearer`.
+  *(Actualizado en sesión 2026-09-30.)*
 - **FR-002**: El sistema DEBE exigir una credencial de sesión de administrador válida para acceder
   a cualquier endpoint de reportes; las solicitudes sin credencial válida DEBEN responder 401.
-  La sesión/token emitido en el login DEBE expirar automáticamente a las 00:00 (medianoche) del
-  día en curso **según la zona horaria vigente del cliente/admin al momento de la solicitud**
+  La sesión DEBE dejar de ser válida a las 00:00 (medianoche) del día en que el admin se
+  autenticó **según la zona horaria vigente del cliente/admin al momento de la solicitud**
   (no una zona horaria fija del servidor), independientemente de la hora en que se haya iniciado
   sesión; una vez expirada, el sistema DEBE responder 401 y el admin DEBE volver a autenticarse
-  para obtener una nueva sesión válida para el nuevo día. El mecanismo exacto para que el cliente
-  comunique su zona horaria vigente (ej. header HTTP, parámetro de login) se define durante
-  `/plan`.
+  para obtener una nueva sesión válida para el nuevo día. Como el ID token de Firebase se
+  renueva solo cada hora, la regla se aplica sobre el claim `auth_time` (momento del login), no
+  sobre la expiración propia del token. El mecanismo concreto de zona horaria se define en
+  `plan.md`.
 - **FR-003**: El sistema DEBE proveer un endpoint que devuelva la cantidad total de usuarios
   registrados en `dim_users`.
 - **FR-004**: El sistema DEBE proveer un endpoint que devuelva la cantidad de usuarios activos
-  (al menos 1 registro en `fact_user_activity` en el período), soportando filtro de período:
+  (al menos 1 registro en `fact_user_activity` en el período; semanal = últimos 7 días y
+  mensual = últimos 30 días, ambos incluyendo hoy), soportando filtro de período:
   diario, semanal, mensual y total (sin acotar).
 - **FR-005**: El sistema DEBE proveer un endpoint que devuelva el promedio de tiempo en pantalla
   (a partir de `fact_app_usage.minutes_used`) filtrando por un rango de edad libre (mínima y
@@ -282,12 +291,11 @@ usuario" (filtrado por `status = 'completed'`) sea explícitamente distinto del 
   endpoint `/users/active` responde 200 con `{"error": "period_key es requerido..."}` en el
   cuerpo (en vez de 422) cuando falta `period_key`. Prevalece esta especificación; ambos casos
   deben corregirse durante `/plan`/`/implement` para responder 422 de forma consistente.
-- **FR-020**: El sistema de autenticación de administrador DEBE basarse en una **única cuenta de
-  administrador con credenciales fijas** (usuario y contraseña) configuradas mediante variables de
-  entorno del servicio; la contraseña DEBE almacenarse siempre hasheada (nunca en texto plano),
-  y el sistema DEBE validar el login comparando contra el hash correspondiente. No existe una
-  tabla de administradores en PostgreSQL ni soporte para múltiples cuentas de administrador en
-  esta iteración.
+- **FR-020**: Un usuario de Firebase Authentication es administrador si y solo si su token incluye
+  el custom claim `admin: true`. El servicio DEBE verificar el ID token (firma, expiración,
+  proyecto) con Firebase Admin SDK en un único punto centralizado; un token válido sin ese claim
+  DEBE responder 403. No existe tabla de administradores en PostgreSQL y el servicio nunca
+  almacena ni maneja contraseñas (Principio V). *(Actualizado en sesión 2026-09-30.)*
 - **FR-021**: Todos los reportes con filtro de período (diario/semanal/mensual/último mes/último
   año, etc.) DEBEN agrupar y calcular los rangos de fecha usando **la zona horaria vigente del
   cliente/admin al momento de la solicitud** (no una zona horaria fija del servidor), de forma
@@ -311,9 +319,8 @@ usuario" (filtrado por `status = 'completed'`) sea explícitamente distinto del 
 
 ### Entidades Clave
 
-- **Administrador (Admin)**: Cuenta única e interna que usa el Panel Admin, definida vía
-  variables de entorno del servicio (usuario + hash de contraseña), sin persistencia en
-  PostgreSQL. No se relaciona con `dim_users` (que representa usuarios finales de la app, no
+- **Administrador (Admin)**: Usuario de Firebase Authentication con custom claim `admin: true`,
+  sin persistencia en PostgreSQL. No se relaciona con `dim_users` (que representa usuarios finales de la app, no
   administradores).
 - **Usuario final (proyección de lectura de `dim_users`)**: Perfil demográfico y de registro de
   cada usuario de la app (edad, género, país, dispositivo, fecha de registro). Es la entidad base
@@ -367,11 +374,10 @@ usuario" (filtrado por `status = 'completed'`) sea explícitamente distinto del 
 
 - El Panel Admin (React) es el único consumidor de esta API; no hay otros clientes previstos en
   esta iteración.
-- El almacenamiento de credenciales de administrador vive dentro del alcance de este módulo (no
-  depende de Firebase Auth, que es exclusivo de usuarios finales); el mecanismo exacto (cuenta
-  única con credenciales en variables de entorno, contraseña hasheada) y la duración de sesión
-  (expiración a las 00:00 del día en curso) se definieron en la sesión de clarificación del
-  2026-09-07 (ver FR-002 y FR-020).
+- La autenticación del administrador usa Firebase Authentication con custom claim `admin: true`
+  (sesión 2026-09-30, reemplaza la cuenta única en variables de entorno). Asignar ese claim es
+  una tarea operativa del área D, hecha con Firebase Admin SDK; queda fuera de este servicio. La
+  expiración de sesión sigue siendo a las 00:00 del día en curso (ver FR-002 y FR-020).
 - La zona horaria de referencia para agrupar `activity_date`, `usage_date` y `registered_at` en
   los filtros por período (diario/semanal/mensual/último mes/último año), así como para la
   expiración de sesión de administrador, **no es fija**: se usa la zona horaria vigente del
