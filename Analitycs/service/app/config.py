@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     cache_ttl_slow: int = 900      # 15 min: distribuciones que cambian poco (género, país)
 
     # Firebase (ETL)
-    firebase_credentials_path: str = "./firebase-service-account.json"
+    firebase_credentials_path: str = "./firebaseAccount.json"
 
     @property
     def postgres_dsn(self) -> str:

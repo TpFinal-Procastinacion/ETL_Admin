@@ -1,6 +1,11 @@
 # Secrets / credenciales - NUNCA commitear
 .env
 service/firebase-service-account.json
+**/firebaseAccount*.json
+**/firebase-service-account*.json
+**/*firebase-adminsdk*.json
+service/logs/
+service/run_etl.sh
 *.pem
 *.key
 
@@ -14,3 +19,4 @@ htmlcov/
 
 # Docker volumes locales
 Analitycs/**/pgdata/
+Analitycs/service/firebaseAccount.json
