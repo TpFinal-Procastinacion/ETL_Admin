@@ -1,0 +1,110 @@
+Traceback (most recent call last):
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 22, in <module>
+    from google.cloud import firestore # pylint: disable=import-error,no-name-in-module
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore/__init__.py", line 18, in <module>
+    from google.cloud.firestore_v1 import gapic_version as package_version
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/__init__.py", line 27, in <module>
+    from google.cloud.firestore_v1._helpers import (
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/_helpers.py", line 47, in <module>
+    from google.cloud.firestore_v1.bson import _BSONType
+ModuleNotFoundError: No module named 'google.cloud.firestore_v1.bson'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/app/etl/etl_firestore_to_postgres.py", line 17, in <module>
+    from firebase_admin import credentials, firestore
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 28, in <module>
+    raise ImportError('Failed to import the Cloud Firestore library for Python. Make sure '
+ImportError: Failed to import the Cloud Firestore library for Python. Make sure to install the "google-cloud-firestore" module.
+Traceback (most recent call last):
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 22, in <module>
+    from google.cloud import firestore # pylint: disable=import-error,no-name-in-module
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore/__init__.py", line 18, in <module>
+    from google.cloud.firestore_v1 import gapic_version as package_version
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/__init__.py", line 27, in <module>
+    from google.cloud.firestore_v1._helpers import (
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/_helpers.py", line 47, in <module>
+    from google.cloud.firestore_v1.bson import _BSONType
+ModuleNotFoundError: No module named 'google.cloud.firestore_v1.bson'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/app/etl/etl_firestore_to_postgres.py", line 17, in <module>
+    from firebase_admin import credentials, firestore
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 28, in <module>
+    raise ImportError('Failed to import the Cloud Firestore library for Python. Make sure '
+ImportError: Failed to import the Cloud Firestore library for Python. Make sure to install the "google-cloud-firestore" module.
+Traceback (most recent call last):
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 22, in <module>
+    from google.cloud import firestore # pylint: disable=import-error,no-name-in-module
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore/__init__.py", line 18, in <module>
+    from google.cloud.firestore_v1 import gapic_version as package_version
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/__init__.py", line 27, in <module>
+    from google.cloud.firestore_v1._helpers import (
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/_helpers.py", line 47, in <module>
+    from google.cloud.firestore_v1.bson import _BSONType
+ModuleNotFoundError: No module named 'google.cloud.firestore_v1.bson'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/app/etl/etl_firestore_to_postgres.py", line 17, in <module>
+    from firebase_admin import credentials, firestore
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 28, in <module>
+    raise ImportError('Failed to import the Cloud Firestore library for Python. Make sure '
+ImportError: Failed to import the Cloud Firestore library for Python. Make sure to install the "google-cloud-firestore" module.
+Traceback (most recent call last):
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 22, in <module>
+    from google.cloud import firestore # pylint: disable=import-error,no-name-in-module
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore/__init__.py", line 18, in <module>
+    from google.cloud.firestore_v1 import gapic_version as package_version
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/__init__.py", line 27, in <module>
+    from google.cloud.firestore_v1._helpers import (
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/_helpers.py", line 47, in <module>
+    from google.cloud.firestore_v1.bson import _BSONType
+ModuleNotFoundError: No module named 'google.cloud.firestore_v1.bson'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/app/etl/etl_firestore_to_postgres.py", line 17, in <module>
+    from firebase_admin import credentials, firestore
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 28, in <module>
+    raise ImportError('Failed to import the Cloud Firestore library for Python. Make sure '
+ImportError: Failed to import the Cloud Firestore library for Python. Make sure to install the "google-cloud-firestore" module.
+Traceback (most recent call last):
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 22, in <module>
+    from google.cloud import firestore # pylint: disable=import-error,no-name-in-module
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore/__init__.py", line 18, in <module>
+    from google.cloud.firestore_v1 import gapic_version as package_version
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/__init__.py", line 27, in <module>
+    from google.cloud.firestore_v1._helpers import (
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/google/cloud/firestore_v1/_helpers.py", line 47, in <module>
+    from google.cloud.firestore_v1.bson import _BSONType
+ModuleNotFoundError: No module named 'google.cloud.firestore_v1.bson'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/app/etl/etl_firestore_to_postgres.py", line 17, in <module>
+    from firebase_admin import credentials, firestore
+  File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 28, in <module>
+    raise ImportError('Failed to import the Cloud Firestore library for Python. Make sure '
+ImportError: Failed to import the Cloud Firestore library for Python. Make sure to install the "google-cloud-firestore" module.

@@ -15,7 +15,7 @@ personal del usuario final y no se hereda a este módulo.
 
 **Modelo de datos**: No se modifica el esquema PostgreSQL. Este feature consume de solo lectura
 el esquema ya definido en `postgre.sql` / `indexes.sql` (`dim_users`, `fact_user_activity`,
-`fact_app_usage`, `fact_challenges`, `fact_tasks`, `fact_user_groups`), poblado nocturnamente por
+`fact_app_usage`, `fact_challenges`, `fact_tasks`, `fact_user_groups`), poblado cada 12 horas por
 un proceso ETL externo a este repo. Ninguna de las tablas `dim_*` / `fact_*` se escribe desde
 este módulo. Además, este feature incorpora una capa de caché de solo lectura (Redis,
 read-through) delante de PostgreSQL para servir los 13 reportes ya agregados; esta caché no
@@ -35,7 +35,7 @@ administrador para el Panel Admin (React), sin tocar Firestore ni el esquema de 
 - Q: ¿Cuál es la zona horaria de referencia para definir la medianoche (expiración de sesión) y para agrupar los filtros de período (diario/semanal/mensual)? → A: **[Reemplazado, ver entrada siguiente]** Se decidió inicialmente Argentina/UTC-3 fija, pero esta decisión fue revisada en una pregunta posterior de la misma sesión.
 - Q: Al filtrar el reporte de usuarios por país (FR-015), dado que `dim_users` no tiene columna de región, ¿cómo se soporta el filtro por región? → A: No se soporta filtro por región; el endpoint solo admite filtro por país puntual (o sin filtro, para ver todos los países).
 - Q: ¿Cuál es la zona horaria real a usar para la expiración de sesión (medianoche) y para agrupar los filtros de período? → A: No es una zona horaria fija del servidor; se usa la zona horaria vigente en el momento (la del cliente/admin al momento de la solicitud), no Argentina/UTC-3 fija como se había definido antes.
-- Q: ¿Los 13 reportes se sirven calculando la agregación en cada request contra PostgreSQL, o existe una capa de caché de datos ya agregados? → A: Existe una capa de caché (Redis, read-through) que guarda el resultado ya calculado de cada reporte con un TTL; en cache-hit se devuelve el valor cacheado sin tocar PostgreSQL, en cache-miss se calcula contra PostgreSQL y se guarda en caché. La caché se invalida (todas las claves de reportes) después de cada corrida del ETL nocturno. `indexes.sql` sigue siendo solo índices sobre PostgreSQL, no una tabla de caché.
+- Q: ¿Los 13 reportes se sirven calculando la agregación en cada request contra PostgreSQL, o existe una capa de caché de datos ya agregados? → A: Existe una capa de caché (Redis, read-through) que guarda el resultado ya calculado de cada reporte con un TTL; en cache-hit se devuelve el valor cacheado sin tocar PostgreSQL, en cache-miss se calcula contra PostgreSQL y se guarda en caché. La caché se invalida (todas las claves de reportes) después de cada corrida del ETL (cada 12 horas). `indexes.sql` sigue siendo solo índices sobre PostgreSQL, no una tabla de caché.
 - Q: El código ya implementado (`analytics_service.py`, método `users_by_registration_period`) calcula los rangos de fecha usando UTC fijo, contradiciendo la decisión de zona horaria vigente del cliente. ¿Cuál prevalece? → A: Prevalece la especificación (zona horaria vigente del cliente/admin al momento de la solicitud); el código ya implementado que use UTC fijo (u otra zona fija) para filtros de período o expiración de sesión queda marcado como una discrepancia conocida a corregir durante `/plan`/`/implement`, no se revierte la spec.
 - Q: El código ya implementado (`analytics_repository.py`, método `users_by_gender`) agrupa dinámicamente por el valor crudo de la columna `gender` (sin categorías fijas ni bucket "sin dato"), contradiciendo FR-014 que exige exactamente 3 categorías fijas ("Hombre", "Mujer", "No binario") + "sin dato". ¿Cuál prevalece? → A: Prevalece la especificación (3 categorías fijas + "sin dato"); el código ya implementado (`users_by_gender()`) queda marcado como una discrepancia conocida a corregir durante `/plan`/`/implement`, no se revierte la spec.
 - Q: El código ya implementado (`analytics_service.py::tasks_summary`, `analytics_repository.py`) no soporta ningún filtro de estado y siempre calcula ambos promedios (todas + completadas) sin distinguir "no completadas", contradiciendo FR-009. ¿Cuál prevalece? → A: Prevalece la especificación (filtro de estado real: completadas/no completadas/todas); el código ya implementado queda marcado como una discrepancia conocida a corregir durante `/plan`/`/implement`, incluyendo agregar un método de repositorio para "no completadas" (`status != 'completed'`), no se revierte la spec.
@@ -310,7 +310,7 @@ usuario" (filtrado por `status = 'completed'`) sea explícitamente distinto del 
   ("cache-miss") DEBE calcular el resultado contra PostgreSQL, guardarlo en la caché con un
   tiempo de vida (TTL) definido según la naturaleza del reporte (reportes de alta variabilidad,
   ej. usuarios activos por día, con TTL corto; reportes de distribución que cambian poco, ej.
-  género o país, con TTL más largo), y devolverlo. El proceso ETL nocturno DEBE invalidar
+  género o país, con TTL más largo), y devolverlo. El proceso ETL (cada 12 horas) DEBE invalidar
   explícitamente (push directo, no solo esperar la expiración natural del TTL) todas las claves
   de caché de reportes inmediatamente al finalizar cada corrida, de modo que ningún reporte
   muestre datos de más de un ciclo ETL de antigüedad. Las tablas/índices definidos en
@@ -338,7 +338,7 @@ usuario" (filtrado por `status = 'completed'`) sea explícitamente distinto del 
   con los filtros que correspondan según el punto de la lista de alcance.
 - **Entrada de caché de reporte**: Copia temporal (con TTL) del resultado ya calculado de un
   reporte, almacenada en Redis y servida en lugar de recalcular contra PostgreSQL; no es una
-  fuente de verdad, se invalida completamente tras cada corrida del ETL nocturno (ver FR-022).
+  fuente de verdad, se invalida completamente tras cada corrida del ETL, cada 12 horas (ver FR-022).
 
 ## Criterios de Éxito *(obligatorio)*
 

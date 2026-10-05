@@ -7,7 +7,7 @@ definidas en el requerimiento. Ejecutarlo N veces no duplica datos.
 Al finalizar cada corrida, invalida las claves de Redis afectadas para que
 el próximo request recalcule contra los datos frescos de PostgreSQL.
 
-Este script se corre por cron (ej: 1 vez por noche), igual que el
+Este script se corre por cron (1 vez cada 12 horas), igual que el
 Data Transformer descripto en arquitectura.md / plan-de-trabajo.txt.
 """
 import logging

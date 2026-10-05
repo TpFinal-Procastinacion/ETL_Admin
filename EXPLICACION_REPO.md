@@ -12,7 +12,7 @@ El Panel Admin (hecho en React) **solo habla con esta API**. Nunca consulta Fire
 
 ```mermaid
 flowchart TD
-    A[Firestore - datos de la app movil] -->|ETL nocturno, upsert| B[(PostgreSQL)]
+    A[Firestore - datos de la app movil] -->|ETL cada 12 horas, upsert| B[(PostgreSQL)]
     B --> C{Redis cache}
     C -->|HIT| E[FastAPI /api/admin/analytics]
     C -->|MISS: consulta Postgres y guarda con TTL| B
@@ -134,7 +134,7 @@ Modelos Pydantic que describen la forma de cada respuesta. **Ojo: están definid
   - **Extract**: recorre Firestore. Los datos reales están **anidados**: `users/{id}/activity`, `users/{id}/appUsage`, `users/{id}/tasks`, `groups/{id}/members` y `groups/{id}/challenges`.
   - **Load**: `upsert_*` usa `INSERT ... ON CONFLICT DO UPDATE / DO NOTHING`. Esto hace al ETL **idempotente**: se puede correr N veces sin duplicar datos.
   - `run_etl()` carga las 6 tablas y después invalida Redis. La invalidación es "best-effort": si Redis está caído, solo deja un warning.
-  - La idea es correrlo por **cron** (por ejemplo, una vez por noche) con `python -m app.etl.etl_firestore_to_postgres`.
+  - La idea es correrlo por **cron** (una vez cada 12 horas, `0 */12 * * *`) con `python -m app.etl.etl_firestore_to_postgres`.
 - **[transformers.py](Analitycs/service/app/etl/transformers.py)**: la **T** del ETL.
   - Son funciones **puras** (reciben un dict y devuelven un dict o `None`) que validan cada documento con un modelo Pydantic por tabla.
   - Convierten camelCase a snake_case y los Timestamp de Firestore a epoch ms.
