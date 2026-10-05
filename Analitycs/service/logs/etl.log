@@ -108,3 +108,6 @@ Traceback (most recent call last):
   File "/home/Alumno26.DIOSQUEZ.Mirko@ipm.edu.ar/Escritorio/MIRKO/AdminAnalitycs/Analitycs/service/.venv/lib/python3.12/site-packages/firebase_admin/firestore.py", line 28, in <module>
     raise ImportError('Failed to import the Cloud Firestore library for Python. Make sure '
 ImportError: Failed to import the Cloud Firestore library for Python. Make sure to install the "google-cloud-firestore" module.
+INFO:etl.transformer:ETL transform: challenge doc_id=iH3Ahyp8q5emNUkX1jIy descartado (sin progreso por usuario en Firestore todavía; ver nota en transform_challenge)
+WARNING:etl.pipeline:ETL finalizado con 1 documento(s) descartado(s) en total
+ETL finalizado: {'users': {'loaded': 3, 'skipped': 0}, 'activity': {'loaded': 1, 'skipped': 0}, 'app_usage': {'loaded': 1, 'skipped': 0}, 'challenges': {'loaded': 0, 'skipped': 1}, 'tasks': {'loaded': 1, 'skipped': 0}, 'user_groups': {'loaded': 3, 'skipped': 0}}

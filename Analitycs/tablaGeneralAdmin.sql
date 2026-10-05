@@ -36,6 +36,34 @@ CREATE TABLE IF NOT EXISTS dim_users (
     last_login_at   BIGINT                                -- epoch ms
 );
 
+-- Rol del usuario. Todo lo que viene de Firebase (ETL) es 'User'.
+-- (ADD COLUMN IF NOT EXISTS permite aplicarlo también sobre una BD ya creada)
+ALTER TABLE dim_users ADD COLUMN IF NOT EXISTS rol VARCHAR(20) NOT NULL DEFAULT 'User';
+
+-- ====================================================================
+-- 0. admin_users — Admins del panel (login). NO vienen de Firebase: se
+--    insertan directo en Postgres. Tabla separada de dim_users para que los
+--    admins no se cuenten como usuarios de la app en los reportes.
+--      SUPERADMIN : uno solo, se crea por terminal (app/cli/create_superadmin.py)
+--      Admin      : los crea el SUPERADMIN (desde la API)
+--    La contraseña se guarda SIEMPRE hasheada (bcrypt), nunca en texto plano.
+-- ====================================================================
+CREATE TABLE IF NOT EXISTS admin_users (
+    admin_id        BIGSERIAL       PRIMARY KEY,
+    username        VARCHAR(100)    NOT NULL UNIQUE,
+    email           VARCHAR(255)    UNIQUE,
+    password_hash   VARCHAR(255)    NOT NULL,
+    rol             VARCHAR(20)     NOT NULL DEFAULT 'Admin'
+                    CHECK (rol IN ('SUPERADMIN', 'Admin')),
+    is_active       BOOLEAN         NOT NULL DEFAULT TRUE,
+    created_by      BIGINT          REFERENCES admin_users(admin_id),
+    created_at      BIGINT          NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT
+);
+
+-- Garantiza a nivel BD que exista como máximo UN SUPERADMIN.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_single_superadmin
+    ON admin_users (rol) WHERE rol = 'SUPERADMIN';
+
 -- ============================================================================
 -- 2. fact_user_activity — Un registro por usuario/día en que hubo actividad.
 --    Permite calcular usuarios activos por día/semana/mes.

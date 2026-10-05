@@ -60,11 +60,11 @@ def upsert_users(conn, users: Iterable[dict[str, Any]]) -> int:
     sql = """
         INSERT INTO dim_users
             (user_id, gender, age, country, device,
-             registered_at, first_login_at, last_login_at)
+             registered_at, first_login_at, last_login_at, rol)
         VALUES
             (%(user_id)s, %(gender)s, %(age)s,
              %(country)s, %(device)s, %(registered_at)s, %(first_login_at)s,
-             %(last_login_at)s)
+             %(last_login_at)s, 'User')
         ON CONFLICT (user_id) DO UPDATE SET
             gender         = EXCLUDED.gender,
             age            = EXCLUDED.age,

@@ -34,7 +34,6 @@ flowchart TD
 | [Analitycs/cache.sql](Analitycs/cache.sql) | **Solo contiene índices** de PostgreSQL. A pesar del nombre, no tiene nada que ver con Redis. |
 | [Analitycs/docker-compose.yml](Analitycs/docker-compose.yml) | Levanta PostgreSQL 16 y Redis 7. En el primer arranque, ejecuta automáticamente los dos `.sql` (vía `docker-entrypoint-initdb.d`). |
 | [Analitycs/specs/001-reportes-fastapi/spec.md](Analitycs/specs/001-reportes-fastapi/spec.md) | La especificación formal de la API: requisitos numerados como FR-xxx, historias de usuario y "discrepancias conocidas" entre la spec y el código. |
-| [Analitycs/specs/002-swagger-docs/spec.md](Analitycs/specs/002-swagger-docs/spec.md) | La especificación para poder probar todos los endpoints desde Swagger (`/docs`), incluido un login de prueba. |
 | `specs/*/checklists/requirements.md` | Checklists de calidad de cada spec. |
 
 ---
