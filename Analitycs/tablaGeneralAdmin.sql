@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
     rol             VARCHAR(20)     NOT NULL DEFAULT 'Admin'
                     CHECK (rol IN ('SUPERADMIN', 'Admin')),
     is_active       BOOLEAN         NOT NULL DEFAULT TRUE,
-    created_by      BIGINT          REFERENCES admin_users(admin_id),
+    created_by      BIGINT          REFERENCES admin_users(admin_id) ON DELETE SET NULL,
     created_at      BIGINT          NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT
 );
 

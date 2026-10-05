@@ -10,6 +10,7 @@ hasheada con bcrypt. Solo puede existir UN superadmin.
 """
 import argparse
 import getpass
+import os
 import sys
 
 import bcrypt
@@ -31,12 +32,14 @@ def main() -> int:
         print("❌ El username es obligatorio.")
         return 1
 
-    password = getpass.getpass("Contraseña: ")
+    password = os.environ.get("SUPERADMIN_PASSWORD")  # opcional (automatización/tests)
+    if password is None:
+        password = getpass.getpass("Contraseña: ")
+        if len(password) >= MIN_PASSWORD_LEN and password != getpass.getpass("Repetir contraseña: "):
+            print("❌ Las contraseñas no coinciden.")
+            return 1
     if len(password) < MIN_PASSWORD_LEN:
         print(f"❌ La contraseña debe tener al menos {MIN_PASSWORD_LEN} caracteres.")
-        return 1
-    if password != getpass.getpass("Repetir contraseña: "):
-        print("❌ Las contraseñas no coinciden.")
         return 1
 
     password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
