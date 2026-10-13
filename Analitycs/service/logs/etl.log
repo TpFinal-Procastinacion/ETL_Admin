@@ -135,3 +135,7 @@ INFO:etl.transformer:ETL transform: challenge doc_id=iH3Ahyp8q5emNUkX1jIy descar
 INFO:etl.transformer:ETL transform: challenge doc_id=demo-desafio descartado (sin progreso por usuario en Firestore todavía; ver nota en transform_challenge)
 WARNING:etl.pipeline:ETL finalizado con 2 documento(s) descartado(s) en total
 ETL finalizado: {'users': {'loaded': 5, 'skipped': 0}, 'activity': {'loaded': 1, 'skipped': 0}, 'app_usage': {'loaded': 1, 'skipped': 0}, 'challenges': {'loaded': 0, 'skipped': 2}, 'tasks': {'loaded': 1, 'skipped': 0}, 'user_groups': {'loaded': 5, 'skipped': 0}}
+INFO:etl.transformer:ETL transform: challenge doc_id=iH3Ahyp8q5emNUkX1jIy descartado (sin progreso por usuario en Firestore todavía; ver nota en transform_challenge)
+INFO:etl.transformer:ETL transform: challenge doc_id=demo-desafio descartado (sin progreso por usuario en Firestore todavía; ver nota en transform_challenge)
+WARNING:etl.pipeline:ETL finalizado con 2 documento(s) descartado(s) en total
+ETL finalizado: {'users': {'loaded': 5, 'skipped': 0}, 'activity': {'loaded': 1, 'skipped': 0}, 'app_usage': {'loaded': 1, 'skipped': 0}, 'challenges': {'loaded': 0, 'skipped': 2}, 'tasks': {'loaded': 1, 'skipped': 0}, 'user_groups': {'loaded': 5, 'skipped': 0}}
