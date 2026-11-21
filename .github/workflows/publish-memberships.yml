@@ -1,0 +1,53 @@
+name: Publicar actualización de membresías del ETL
+
+on:
+  push:
+    branches: [deploy/etl-memberships]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/tpfinal-procastinacion/etl-analytics
+      RELEASE_TAG: memberships-0c16a5c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Obtener la imagen base y localizar el módulo
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE:main"
+          base=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:main")
+          module=$(docker run --rm --network none --entrypoint python "$base" -c \
+            'from importlib.util import find_spec; print(find_spec("app.etl.etl_firestore_to_postgres").origin)')
+          if [[ ! "$module" =~ ^/[a-zA-Z0-9_./-]+/app/etl/etl_firestore_to_postgres[.]py$ ]]; then
+            echo "::error::No se pudo identificar la ruta del módulo en la imagen base."
+            exit 1
+          fi
+          echo "Imagen base: $base"
+          echo "Ruta del ETL: $module"
+          echo "ETL_BASE=$base" >> "$GITHUB_ENV"
+          echo "ETL_MODULE=$module" >> "$GITHUB_ENV"
+      - name: Construir y probar la actualización
+        shell: bash
+        run: |
+          set -euo pipefail
+          context=$(mktemp -d)
+          cp Analitycs/service/app/etl/etl_firestore_to_postgres.py "$context/etl.py"
+          printf 'FROM %s\nCOPY etl.py %s\nLABEL org.opencontainers.image.revision="%s"\n' \
+            "$ETL_BASE" "$ETL_MODULE" "$GITHUB_SHA" > "$context/Dockerfile"
+          docker build -t "$IMAGE:$RELEASE_TAG" "$context"
+          docker run --rm --network none --entrypoint python "$IMAGE:$RELEASE_TAG" -c \
+            'import sys; from pathlib import Path; path = Path(sys.argv[1]); source = path.read_text(); compile(source, str(path), "exec"); assert "active_ids | joined.keys()" in source' \
+            "$ETL_MODULE"
+      - name: Publicar imagen candidata
+        run: docker push "$IMAGE:$RELEASE_TAG"
