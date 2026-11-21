@@ -325,15 +325,26 @@ def extract_tasks(db) -> Iterable[tuple[str, dict]]:
 
 
 def extract_user_groups(db) -> Iterable[tuple[str, dict]]:
-    """
-    Lee la subcolección groups/{groupId}/members/{userId}, que sí existe
-    en el esquema real de Firestore, y le agrega el nombre del grupo
-    (leído del doc padre) para poblar fact_user_groups.group_name.
-    """
+    """Lee participants y joined del Launcher, con fallback para grupos anteriores."""
     for group_doc in db.collection("groups").stream():
         group_id = group_doc.id
         group_data = group_doc.to_dict()
         group_name = group_data.get("name")
+        participants = group_data.get("participants")
+        if isinstance(participants, list):
+            active_ids = {ref.id for ref in participants if hasattr(ref, "id")}
+            joined = group_data.get("joined")
+            if not isinstance(joined, dict):
+                joined = {}
+            for user_id in active_ids | joined.keys():
+                yield user_id, {
+                    "userId": user_id,
+                    "groupId": group_id,
+                    "groupName": group_name,
+                    "joinedAt": joined.get(user_id),
+                    "isActive": user_id in active_ids,
+                }
+            continue
         for m_doc in group_doc.reference.collection("members").stream():
             data = m_doc.to_dict()
             data.setdefault("groupId", group_id)
