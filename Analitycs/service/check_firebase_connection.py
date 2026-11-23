@@ -1,76 +1,59 @@
+"""Revisa acceso a los orígenes que lee el ETL, sin cargar datos en PostgreSQL.
+
+Ejecutar desde Analitycs/service con python check_firebase_connection.py.
 """
-Script de diagnóstico manual (NO es parte del ETL ni de los tests automáticos).
 
-Verifica que:
-  1. La credencial de service account en FIREBASE_CREDENTIALS_PATH es válida
-     y permite autenticar contra el proyecto de Firebase.
-  2. Cada una de las 6 colecciones que el ETL espera existe y tiene al menos
-     un documento accesible (o avisa si está vacía / no existe).
+from app.etl.etl_firestore_to_postgres import (
+    extract_activity,
+    extract_app_usage,
+    extract_challenges,
+    extract_tasks,
+    extract_user_groups,
+    extract_users,
+    init_firestore,
+)
 
-Uso:
-    cd service
-    python check_firebase_connection.py
-"""
-import sys
 
-import firebase_admin
-from firebase_admin import credentials, firestore
-
-from app.config import settings
-
-COLLECTIONS = [
-    "users",
-    "user_activity",
-    "app_usage",
-    "challenges_progress",
-    "tasks_sync",
-    "group_memberships",
-]
+SOURCES = (
+    ("users/{uid}", extract_users),
+    ("users/{uid}/activity/{fecha}", extract_activity),
+    ("users/{uid}/appUsage/{id}", extract_app_usage),
+    ("users/{uid}/tasks/{id}", extract_tasks),
+    ("groups/{id}/challenges/{id}", extract_challenges),
+    ("groups/{id}: participants y joined (o members histórico)", extract_user_groups),
+)
 
 
 def main() -> int:
-    print(f"Usando credencial: {settings.firebase_credentials_path}")
     try:
-        cred = credentials.Certificate(settings.firebase_credentials_path)
-        firebase_admin.initialize_app(cred)
-    except Exception as exc:  # noqa: BLE001
-        print(f"❌ No se pudo inicializar Firebase Admin SDK: {exc}")
+        db = init_firestore()
+    except Exception as exc:
+        print(f"ERROR al iniciar el cliente de Firestore: {exc}")
         return 1
-
-    try:
-        db = firestore.client()
-    except Exception as exc:  # noqa: BLE001
-        print(f"❌ No se pudo crear el cliente de Firestore: {exc}")
-        return 1
-
-    print("✅ Conexión a Firebase establecida correctamente.\n")
 
     any_error = False
-    for name in COLLECTIONS:
+    for path, extract in SOURCES:
         try:
-            docs = list(db.collection(name).limit(1).stream())
-        except Exception as exc:  # noqa: BLE001
-            print(f"❌ Error leyendo colección '{name}': {exc}")
+            sample = next(iter(extract(db)), None)
+        except Exception as exc:
+            print(f"ERROR al leer {path}: {exc}")
             any_error = True
             continue
 
-        if docs:
-            sample_id = docs[0].id
-            sample_keys = sorted(docs[0].to_dict().keys())
-            print(f"✅ '{name}': accesible (ej. doc_id={sample_id!r}, campos={sample_keys})")
+        if sample is None:
+            print(f"AVISO {path}: sin registros de origen")
         else:
-            print(f"⚠️  '{name}': accesible pero SIN documentos (colección vacía)")
+            _, data = sample
+            print(f"OK {path}: accesible, campos={sorted(data)}")
 
-    print()
     if any_error:
-        print("Terminó con errores de lectura en al menos una colección.")
+        print("Terminó con errores de lectura en al menos un origen.")
         return 1
 
-    print("Diagnóstico completo. Si todas las colecciones muestran los campos")
-    print("esperados por app/etl/transformers.py, ya podés correr el ETL real con:")
+    print("Diagnóstico de lectura completo. Para cargar los datos, ejecutá:")
     print("    python -m app.etl.etl_firestore_to_postgres")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
