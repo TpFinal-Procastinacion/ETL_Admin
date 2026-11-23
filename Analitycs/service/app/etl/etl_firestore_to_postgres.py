@@ -7,8 +7,7 @@ definidas en el requerimiento. Ejecutarlo N veces no duplica datos.
 Al finalizar cada corrida, invalida las claves de Redis afectadas para que
 el próximo request recalcule contra los datos frescos de PostgreSQL.
 
-Este script se corre por cron (1 vez cada 12 horas), igual que el
-Data Transformer descripto en arquitectura.md / plan-de-trabajo.txt.
+El horario de ejecución se configura fuera del script, en el programador del entorno.
 """
 import logging
 from typing import Any, Iterable, Callable, Optional
@@ -24,7 +23,7 @@ from app.etl import transformers as T
 logger = logging.getLogger("etl.pipeline")
 
 
-def _init_firebase():
+def init_firestore():
     if not firebase_admin._apps:
         cred = credentials.Certificate(settings.firebase_credentials_path)
         firebase_admin.initialize_app(cred)
@@ -155,27 +154,50 @@ def upsert_tasks(conn, rows: Iterable[dict[str, Any]]) -> int:
 
 
 def upsert_user_groups(conn, rows: Iterable[dict[str, Any]]) -> int:
-    sql = """
+    update = """
+        UPDATE fact_user_groups
+        SET group_name = COALESCE(%(group_name)s, group_name),
+            left_at   = CASE WHEN %(is_active)s THEN NULL ELSE COALESCE(%(left_at)s, left_at) END,
+            is_active = %(is_active)s
+        WHERE id = (
+            SELECT id FROM fact_user_groups
+            WHERE user_id = %(user_id)s AND group_id = %(group_id)s
+              AND joined_at IS NOT DISTINCT FROM %(joined_at)s
+            ORDER BY id
+            LIMIT 1
+        )
+        RETURNING id
+    """
+    insert = """
         INSERT INTO fact_user_groups
             (user_id, group_id, group_name, joined_at, left_at, is_active)
         VALUES
             (%(user_id)s, %(group_id)s, %(group_name)s, %(joined_at)s,
-             %(left_at)s, %(is_active)s)
-        ON CONFLICT (user_id, group_id, joined_at) DO UPDATE SET
-            left_at   = EXCLUDED.left_at,
-            is_active = EXCLUDED.is_active
+             CASE WHEN %(is_active)s THEN NULL ELSE CAST(%(left_at)s AS BIGINT) END,
+             %(is_active)s)
+        RETURNING id
+    """
+    deactivate_previous = """
+        UPDATE fact_user_groups
+        SET is_active = FALSE
+        WHERE user_id = %(user_id)s AND group_id = %(group_id)s
+          AND is_active AND id <> %(current_id)s
     """
     count = 0
-    for r in rows:
-        conn.execute(sql, r)
+    for row in rows:
+        current = conn.execute(update, row).fetchone()
+        if current is None:
+            current = conn.execute(insert, row).fetchone()
+        # El snapshot solo conserva el último ingreso. No inferir la fecha de salida anterior.
+        conn.execute(deactivate_previous, {**row, "current_id": current[0]})
         count += 1
     return count
 
 
 def run_etl():
     """
-    Corre el pipeline completo Extract -> Transform -> Load para las 6
-    colecciones de Firestore que alimentan tablaGeneralAdmin
+    Corre el pipeline completo Extract -> Transform -> Load para los 6
+    orígenes de Firestore que alimentan tablaGeneralAdmin
     (dim_users, fact_user_activity, fact_app_usage, fact_challenges,
     fact_tasks, fact_user_groups).
 
@@ -188,7 +210,7 @@ def run_etl():
     Al finalizar, invalida la cache de Redis (`admin:analytics:*`) para que
     el próximo request a la API recalcule contra los datos frescos.
     """
-    db = _init_firebase()
+    db = init_firestore()
     pool = get_pool()
 
     stats: dict[str, dict[str, int]] = {}
@@ -209,6 +231,8 @@ def run_etl():
         tasks, skipped = _transform_stream(extract_tasks(db), T.transform_task)
         stats["tasks"] = {"loaded": upsert_tasks(conn, tasks), "skipped": skipped}
 
+        # Serializa la lectura y reconciliación si coinciden la corrida manual y la programada.
+        conn.execute("LOCK TABLE fact_user_groups IN SHARE ROW EXCLUSIVE MODE")
         groups, skipped = _transform_stream(extract_user_groups(db), T.transform_user_group)
         stats["user_groups"] = {"loaded": upsert_user_groups(conn, groups), "skipped": skipped}
 
